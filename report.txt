@@ -1,0 +1,1 @@
+﻿Get-Clipboard -Raw | Set-Content -Encoding UTF8 report.txt; Compress-Archive -Path report.txt,replies.txt,ask.py,clinic_info.md -DestinationPath submit.zip -Force; explorer .
