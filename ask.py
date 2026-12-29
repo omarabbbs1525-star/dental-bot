@@ -1,6 +1,6 @@
+
 import os
 import sys
-import time
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -18,15 +18,17 @@ SYSTEM_PROMPT = """
 وجّه طلبات الحجز لموظف الاستقبال.
 """
 
+
 def main():
     api_key = os.getenv("OPENAI_API_KEY")
     model = os.getenv("MODEL")
     base_url = os.getenv("OPENAI_BASE_URL")
 
     if not api_key or not model:
-        sys.exit("راجع OPENAI_API_KEY و MODEL في ملف .env")
+        sys.exit("راجع إعدادات ملف .env")
 
     info_file = BASE_DIR / "clinic_info.md"
+
     if not info_file.exists():
         sys.exit("ملف clinic_info.md غير موجود")
 
@@ -50,16 +52,23 @@ def main():
             response = client.chat.completions.create(
                 model=model,
                 messages=[
-                    {"role": "system", "content": SYSTEM_PROMPT + "\n\nبيانات العيادة:\n" + info},
+                    {
+                        "role": "system",
+                        "content": SYSTEM_PROMPT + "\n\nبيانات العيادة:\n" + info
+                    },
                     {"role": "user", "content": question}
                 ]
             )
+
             print("\nالرد:", response.choices[0].message.content)
 
-        except RateLimitError:
-            print("تم تجاوز حد الطلبات، حاول لاحقاً.")
+        except RateLimitError as e:
+            print("تفاصيل الخطأ:", repr(e))
+            print("رد السيرفر:", getattr(e, "body", None))
+
         except OpenAIError as e:
-            print("خطأ API:", e)
+            print("خطأ API:", str(e))
+
 
 if __name__ == "__main__":
     main()
