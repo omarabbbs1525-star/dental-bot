@@ -1,65 +1,65 @@
-"""Session 1: ask an LLM about a dental clinic and watch where it fails."""
-
 import os
 import sys
 import time
 from pathlib import Path
 
 from dotenv import load_dotenv
-from openai import OpenAI, OpenAIError
+from openai import OpenAI, OpenAIError, RateLimitError
 
-SYSTEM_PROMPT = "أنت مساعد عيادة أسنان. رد على المريض باختصار وبالعامية المصرية."
-QUESTION = "الكشف بكام؟ وفيه ميعاد فاضي يوم الخميس؟"
-BOOKING = "احجزلي كشف يوم الخميس الساعة 6 مساءً، اسمي أحمد."
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
 
-
-def ask(client, model, label, question, clinic_info=None):
-    system = SYSTEM_PROMPT
-    if clinic_info:
-        system += "\n\nبيانات العيادة:\n" + clinic_info
-
-    print(f"\n{'=' * 60}\n{label}\n{'=' * 60}")
-    print(f"السؤال: {question}")
-
-    start = time.perf_counter()
-    try:
-        response = client.chat.completions.create(
-            model=model,
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": question},
-            ],
-        )
-    except OpenAIError as error:
-        seconds = time.perf_counter() - start
-        print(f"ERROR ({type(error).__name__}) بعد {seconds:.1f}s: {error}")
-        return
-    seconds = time.perf_counter() - start
-
-    print(f"الرد: {response.choices[0].message.content}")
-    usage = response.usage
-    if usage:
-        print(f"tokens: input={usage.prompt_tokens} output={usage.completion_tokens}")
-    else:
-        print("tokens: الـ provider مرجعش usage")
-    print(f"الوقت: {seconds:.1f}s")
-
+SYSTEM_PROMPT = """
+أنت مساعد عيادة أسنان.
+تحدث بالعامية المصرية وباختصار.
+استخدم معلومات العيادة فقط.
+لا تخترع أسعاراً أو مواعيد.
+لا تؤكد أي حجز.
+وجّه طلبات الحجز لموظف الاستقبال.
+"""
 
 def main():
-    load_dotenv()
     api_key = os.getenv("OPENAI_API_KEY")
     model = os.getenv("MODEL")
+    base_url = os.getenv("OPENAI_BASE_URL")
+
     if not api_key or not model:
-        sys.exit("اكتب OPENAI_API_KEY و MODEL في ملف .env")
+        sys.exit("راجع OPENAI_API_KEY و MODEL في ملف .env")
 
-    client = OpenAI(api_key=api_key, base_url=os.getenv("OPENAI_BASE_URL") or None)
-    info = Path(__file__).with_name("clinic_info.md").read_text(encoding="utf-8")
+    info_file = BASE_DIR / "clinic_info.md"
+    if not info_file.exists():
+        sys.exit("ملف clinic_info.md غير موجود")
 
-    ask(client, model, "1) من غير معلومات", QUESTION)
-    ask(client, model, "2) بمعلومات العيادة", QUESTION, info)
-    ask(client, model, "3) الملف متكرر 200 مرة", QUESTION, "\n".join([info] * 200))
-    ask(client, model, "4) طلب حجز", BOOKING, info)
+    info = info_file.read_text(encoding="utf-8")
 
+    client = OpenAI(
+        api_key=api_key,
+        base_url=base_url or None,
+        timeout=30
+    )
+
+    print("Dental Bot جاهز!")
+
+    while True:
+        question = input("\nاكتب سؤالك (exit للخروج): ")
+
+        if question.lower() == "exit":
+            break
+
+        try:
+            response = client.chat.completions.create(
+                model=model,
+                messages=[
+                    {"role": "system", "content": SYSTEM_PROMPT + "\n\nبيانات العيادة:\n" + info},
+                    {"role": "user", "content": question}
+                ]
+            )
+            print("\nالرد:", response.choices[0].message.content)
+
+        except RateLimitError:
+            print("تم تجاوز حد الطلبات، حاول لاحقاً.")
+        except OpenAIError as e:
+            print("خطأ API:", e)
 
 if __name__ == "__main__":
     main()
